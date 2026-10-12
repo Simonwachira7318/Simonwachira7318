@@ -6,7 +6,7 @@
   <!-- Animated Typing Name -->
   <div align="center">
     <a href="https://git.io/typing-svg">
-      <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=25&pause=1000&color=84C2C0&center=true&vCenter=true&width=435&height=25&lines=Welcome+to+My+Profile!;Hello+there!;My+name+is+Simon+Wachira" alt="Typing SVG">
+      <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=25&pause=1000&color=84C2C0&center=true&vCenter=true&width=435&height=25&lines=Welcome+to+My+Profile!;Hello+there!;My+name+i[...]" />
     </a>
   </div>
   
@@ -25,8 +25,8 @@
         </td>
         <td align="center" width="25%">
           <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Hand%20gestures/Victory%20Hand.png" width="40" height="40" alt="Experience">
-          <h4>3+</h4>
-          <p>Years_XP</p>
+          <h4>5+</h4>
+          <p>Years Experience</p>
         </td>
         <td align="center" width="25%">
           <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Bookmark%20Tabs.png" width="40" height="40" alt="Technologies">
@@ -47,9 +47,9 @@
   <!-- Current Focus -->
   <div align="center">
     <h4>
-<!--       <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Magnifying%20Glass%20Tilted%20Right.png" width="20" height="20" alt="Current Focus"> -->
+<!--       <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Magnifying%20Glass%20Tilted%20Right.png" width="20" height="20" alt="Current Focu[...]" />
 <!--       <b>Currently focusing on:</b> -->
- <img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=14&duration=3000&pause=1000&color=0FCCCE&center=true&vCenter=true&width=250&lines=FullStack+Development;Cloud+Architecture;React+Native+Development;UI%2FUX+Design;" alt="Current Focus">
+ <img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=14&duration=3000&pause=1000&color=0FCCCE&center=true&vCenter=true&width=250&lines=FullStack+Development;Cloud+Architecture;Re[...]" />
     </h4>
   </div>
   
@@ -86,7 +86,17 @@
     <!-- Timeline style with cards -->
     <table>
       <tr>
-        <td align="center" width="33%">
+        <td align="center" width="25%">
+          <h4>👔 Employee</h4>
+          <p>Fantom Capital Limited</p>
+          <p><i>8 Dec 2025 - Present</i></p>
+          <ul align="left">
+            <li>Contributing to ongoing company projects</li>
+            <li>Collaborating with cross-functional teams</li>
+            <li>Applying engineering best practices</li>
+          </ul>
+        </td>
+        <td align="center" width="25%">
           <h4>🎛️ Creative Director</h4>
           <p>Paveeria Tech Solutions</p>
           <p><i>2024</i></p>
@@ -97,7 +107,7 @@
             <li>Exhibited exceptional adaptability</li>
           </ul>
         </td>
-        <td align="center" width="33%">
+        <td align="center" width="25%">
           <h4>🎨 Web Designer</h4>
           <p>Paveeria Tech Solutions</p>
           <p><i>2023 - 2024</i></p>
@@ -107,7 +117,7 @@
             <li>Maintained rigorous quality standards</li>
           </ul>
         </td>
-        <td align="center" width="33%">
+        <td align="center" width="25%">
           <h4>⌨️ Web Developer</h4>
           <p>Jalicom Interiors</p>
           <p><i>2022 - 2023</i></p>
@@ -248,8 +258,8 @@
   <h2>📊 GitHub Stats</h2>
   
   <div align="center">
-    <img src="https://github-readme-stats.vercel.app/api?username=Simonwachira7318&show_icons=true&theme=tokyonight&hide_border=true&title_color=0FCCCE&icon_color=0FCCCE&text_color=FFFFFF&bg_color=0D1117" height="170px"/>
-    <img src="https://github-readme-streak-stats.herokuapp.com/?user=Simonwachira7318&theme=tokyonight&hide_border=true&background=0D1117&stroke=0FCCCE&ring=0FCCCE&fire=0FCCCE&currStreakNum=FFFFFF&sideNums=0FCCCE&currStreakLabel=0FCCCE&sideLabels=0FCCCE&dates=FFFFFF" height="170px"/>
+    <img src="https://github-readme-stats.vercel.app/api?username=Simonwachira7318&show_icons=true&theme=tokyonight&hide_border=true&title_color=0FCCCE&icon_color=0FCCCE&text_color=FFFFFF&bg_colo[...]" />
+    <img src="https://github-readme-streak-stats.herokuapp.com/?user=Simonwachira7318&theme=tokyonight&hide_border=true&background=0D1117&stroke=0FCCCE&ring=0FCCCE&fire=0FCCCE&currStreakNum=FFFFF[...]" />
   </div>
   
   <!-- Philosophy with Visual Elements -->
@@ -291,7 +301,7 @@
   <div align="center">
     <h3>Mission Statement</h3>
     <p><i>"To serve as a catalyst for technological innovation that changes lives and enables organizations to achieve more."</i></p>
-    <img src="https://readme-typing-svg.herokuapp.com?font=JetBrains+Mono&size=18&duration=3000&pause=1000&color=0FCCCE&center=true&vCenter=true&width=600&lines=Let's+collaborate+and+build+something+amazing+together!" alt="Collaboration Invitation">
+    <img src="https://readme-typing-svg.herokuapp.com?font=JetBrains+Mono&size=18&duration=3000&pause=1000&color=0FCCCE&center=true&vCenter=true&width=600&lines=Let's+collaborate+and+build+someth[...]" />
   </div>
 
 
