@@ -285,10 +285,17 @@ GLOBE = ('<g fill="none" stroke="{c}" stroke-width="1.7"><circle cx="12" cy="12"
 
 
 # ── portrait ─────────────────────────────────────────────────────────────────
-# Portrait look — "hacker": green phosphor, CRT lines, code rain and glitches;
+# Portrait look — "hacker": phosphor monitor, CRT lines, code rain and glitches (tinted by HACKER_TINT);
 #                 "mono": black and white;  "colour": the original photo with a cinematic grade.
 PORTRAIT_STYLE = "hacker"
-PHOSPHOR = "#2BFF88"
+HACKER_TINT = "blue"  # or "green"
+TINTS = {
+    "blue": dict(rain="#4DA3FF", head="#DDEEFF", glow=BLUE, sweep=CYAN, disc=("#0A1F4D", "#06112E", "#020610"),
+                 stops=[(0, "#00030A"), (.3, "#041634"), (.55, "#1450C8"), (.78, "#4A9BFF"), (.93, "#B8DEFF"), (1, "#EEF7FF")]),
+    "green": dict(rain="#2BFF88", head="#D8FFE9", glow="#2BFF88", sweep="#2BFF88", disc=("#0B3A20", "#05170D", "#020A06"),
+                  stops=[(0, "#000502"), (.3, "#02200F"), (.55, "#0A7A40"), (.78, "#2FD67C"), (.93, "#A8FFD0"), (1, "#EAFFF3")]),
+}
+TINT = TINTS[HACKER_TINT]
 
 # Circle (in source-image pixels) that frames the shoulders; the head pops out above it.
 SRC_CX, SRC_CY, SRC_R = 296, 372, 226
@@ -322,9 +329,9 @@ def portrait_data_uri() -> str:
         g = c @ np.array([0.42, 0.46, 0.12], np.float32)
         g = (0.5 + (g - 0.5) * 1.15).clip(0, 1)
         g = 1 - (1 - g) * (1 - 0.6 * edge)
-        if PORTRAIT_STYLE == "hacker":                           # map tones onto green phosphor, dark-terminal heavy
+        if PORTRAIT_STYLE == "hacker":                           # map tones onto the phosphor tint, dark-terminal heavy
             g = g ** 1.35
-            stops = [(0, "#000502"), (.3, "#02200F"), (.55, "#0A7A40"), (.78, "#2FD67C"), (.93, "#A8FFD0"), (1, "#EAFFF3")]
+            stops = TINT["stops"]
             xs, cols = [s for s, _ in stops], np.array([rgb(h) for _, h in stops], np.float32) / 255
             c = np.stack([np.interp(g, xs, cols[:, i]) for i in range(3)], -1)
         else:
@@ -364,7 +371,7 @@ def hacker_layers(s: Svg, cx: float, cy: float, R: float) -> tuple[str, str]:
     while x < cx + R:
         dur = rnd.uniform(5, 10)
         spans = "".join(
-            f'<tspan x="{n(x)}" y="{j * lh}" fill="{"#D8FFE9" if j == count - 1 else PHOSPHOR}" '
+            f'<tspan x="{n(x)}" y="{j * lh}" fill="{TINT["head"] if j == count - 1 else TINT["rain"]}" '
             f'fill-opacity="{0.12 + 0.88 * (j / (count - 1)) ** 2:.2f}">{esc(rnd.choice(RAIN_CHARS))}</tspan>'
             for j in range(count))  # faint tail above, bright head at the bottom
         cols.append(f'<text class="m rain" font-size="13" font-weight="400" '
@@ -385,8 +392,8 @@ def hacker_layers(s: Svg, cx: float, cy: float, R: float) -> tuple[str, str]:
     s.defs.append(f"""
 <pattern id="crt" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1.6" fill="#000" fill-opacity=".38"/></pattern>
 <filter id="solid"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>
-<filter id="chM" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 1 0 0 0 0 .15 0 0 0 0 .9 0 0 0 0 0 0 1 0"/></filter>
-<filter id="chC" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 1.1 0 0 0 0 0 0 1 0"/></filter>
+<filter id="chM" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".55 .55 .55 0 0 .06 .06 .06 0 0 .45 .45 .45 0 0 0 0 0 1 0"/></filter>
+<filter id="chC" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 .45 .45 .45 0 0 .6 .6 .6 0 0 0 0 0 1 0"/></filter>
 <mask id="meMask"><use xlink:href="#me" filter="url(#solid)"/></mask>
 {band(1, cy - 104, 14)}{band(2, cy - 40, 10)}{band(3, cy, 16)}
 """)
@@ -409,9 +416,9 @@ def build_hero() -> None:
     iw, ih = (CROP[2] - CROP[0]) * k, (CROP[3] - CROP[1]) * k
     uri = portrait_data_uri()
     hacker = PORTRAIT_STYLE == "hacker"
-    glow = PHOSPHOR if hacker else BLUE  # the portrait's own glow and scan sweep follow its style
-    sweep = PHOSPHOR if hacker else CYAN
-    disc = ("#0B3A20", "#05170D", "#020A06") if hacker else ("#2447A8", "#14286A", "#0B1433")
+    glow = TINT["glow"] if hacker else BLUE  # the portrait's own glow and scan sweep follow its style
+    sweep = TINT["sweep"] if hacker else CYAN
+    disc = TINT["disc"] if hacker else ("#2447A8", "#14286A", "#0B1433")
     behind, over = hacker_layers(s, cx, cy, R) if hacker else ("", "")
     warm = f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#warm)"/>' if PORTRAIT_STYLE == "colour" else ""
 
