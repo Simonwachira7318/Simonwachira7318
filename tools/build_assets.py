@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import io
 import math
+import random
 import re
 import urllib.request
 from functools import lru_cache
@@ -284,13 +285,18 @@ GLOBE = ('<g fill="none" stroke="{c}" stroke-width="1.7"><circle cx="12" cy="12"
 
 
 # ── portrait ─────────────────────────────────────────────────────────────────
+# Portrait look — "hacker": green phosphor, CRT lines, code rain and glitches;
+#                 "mono": black and white;  "colour": the original photo with a cinematic grade.
+PORTRAIT_STYLE = "hacker"
+PHOSPHOR = "#2BFF88"
+
 # Circle (in source-image pixels) that frames the shoulders; the head pops out above it.
 SRC_CX, SRC_CY, SRC_R = 296, 372, 226
 CROP = (60, 60, 532, 600)
 
 
 def portrait_data_uri() -> str:
-    """Full-colour portrait with a cinematic grade: cool shadows, warm subject, blue rim light."""
+    """The portrait in PORTRAIT_STYLE, as a WebP data URI. Only the photo changes; the scene keeps its colours."""
     im = Image.open(PORTRAIT_SRC).convert("RGBA")
     a = np.asarray(im).astype(np.float32)
 
@@ -300,18 +306,29 @@ def portrait_data_uri() -> str:
 
     sharp = Image.fromarray(a[..., :3].astype(np.uint8)).filter(ImageFilter.UnsharpMask(1.6, 55, 2))
     c = np.asarray(sharp, np.float32) / 255
-    c = (0.5 + (c - 0.5) * 1.1).clip(0, 1)                      # a touch more contrast
-    luma = (c @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
-    c = (luma + (c - luma) * 1.08).clip(0, 1)                    # and saturation
-    shade = (1 - luma) ** 2.2 * 0.32                             # cool, blue-violet shadows
-    c = c * (1 - shade) + np.array([0.07, 0.11, 0.30], np.float32) * shade
-
-    # Electric-blue rim light from the scene behind, screened onto the silhouette edge.
+    # Rim light: a soft band just inside the silhouette, screened on so the figure separates from the disc.
     edge = alpha - np.asarray(A.filter(ImageFilter.MinFilter(13)), np.float32)
     edge = np.asarray(Image.fromarray(edge.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(4)), np.float32) / 255
-    rim = np.array(rgb("#5CB8FF"), np.float32) / 255
-    k = (edge * 0.7)[..., None]
-    c = 1 - (1 - c) * (1 - rim * k)
+
+    if PORTRAIT_STYLE == "colour":
+        c = (0.5 + (c - 0.5) * 1.1).clip(0, 1)                  # a touch more contrast
+        luma = (c @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
+        c = (luma + (c - luma) * 1.08).clip(0, 1)                # and saturation
+        shade = (1 - luma) ** 2.2 * 0.32                         # cool, blue-violet shadows
+        c = c * (1 - shade) + np.array([0.07, 0.11, 0.30], np.float32) * shade
+        c = 1 - (1 - c) * (1 - np.array(rgb("#5CB8FF"), np.float32) / 255 * (edge * 0.7)[..., None])
+    else:
+        # Red-leaning mono mix, the usual portrait choice: smoother skin and a brighter shirt than plain luma.
+        g = c @ np.array([0.42, 0.46, 0.12], np.float32)
+        g = (0.5 + (g - 0.5) * 1.15).clip(0, 1)
+        g = 1 - (1 - g) * (1 - 0.6 * edge)
+        if PORTRAIT_STYLE == "hacker":                           # map tones onto green phosphor, dark-terminal heavy
+            g = g ** 1.35
+            stops = [(0, "#000502"), (.3, "#02200F"), (.55, "#0A7A40"), (.78, "#2FD67C"), (.93, "#A8FFD0"), (1, "#EAFFF3")]
+            xs, cols = [s for s, _ in stops], np.array([rgb(h) for _, h in stops], np.float32) / 255
+            c = np.stack([np.interp(g, xs, cols[:, i]) for i in range(3)], -1)
+        else:
+            c = np.repeat(g[..., None], 3, axis=-1)
 
     img = Image.fromarray(np.dstack([c * 255, alpha]).clip(0, 255).astype(np.uint8), "RGBA").crop(CROP)
     buf = io.BytesIO()
@@ -335,6 +352,52 @@ def orbit_badges(cx: float, cy: float, r: float) -> list[str]:
     return out
 
 
+RAIN_CHARS = "01<>{}[]/=;:$#*+ABCDEF"
+
+
+def hacker_layers(s: Svg, cx: float, cy: float, R: float) -> tuple[str, str]:
+    """Code rain for behind the portrait, and CRT lines + glitch slices for over it. Returns (behind, over)."""
+    rnd = random.Random(7318)  # seeded, so rebuilds stay byte-identical
+    lh, count = 17, 16
+    travel_from, travel_to = cy - R - count * lh, cy + R + lh
+    cols, x = [], cx - R + 10
+    while x < cx + R:
+        dur = rnd.uniform(5, 10)
+        spans = "".join(
+            f'<tspan x="{n(x)}" y="{j * lh}" fill="{"#D8FFE9" if j == count - 1 else PHOSPHOR}" '
+            f'fill-opacity="{0.12 + 0.88 * (j / (count - 1)) ** 2:.2f}">{esc(rnd.choice(RAIN_CHARS))}</tspan>'
+            for j in range(count))  # faint tail above, bright head at the bottom
+        cols.append(f'<text class="m rain" font-size="13" font-weight="400" '
+                    f'style="animation-duration:{dur:.2f}s;animation-delay:{-rnd.uniform(0, dur):.2f}s">{spans}</text>')
+        x += 20
+    s.glyphs.setdefault(("m", 400), set()).update(RAIN_CHARS)
+
+    s.css.append(f"""
+.rain{{animation:rain 7s linear infinite}}
+@keyframes rain{{from{{transform:translateY({travel_from}px)}}to{{transform:translateY({travel_to}px)}}}}
+.gA,.gB,.gC{{opacity:0;animation:6.5s steps(1) infinite}}
+.gA{{animation-name:gA}}.gB{{animation-name:gB}}.gC{{animation-name:gC}}
+@keyframes gA{{0%,90%{{opacity:0;transform:none}}91%{{opacity:.6;transform:translateX(-7px)}}92.5%{{opacity:.6;transform:translateX(5px)}}94%,100%{{opacity:0;transform:none}}}}
+@keyframes gB{{0%,91%{{opacity:0;transform:none}}92%{{opacity:.55;transform:translateX(9px)}}93.5%,100%{{opacity:0;transform:none}}}}
+@keyframes gC{{0%,90.5%{{opacity:0;transform:none}}91.5%{{opacity:1;transform:translateX(10px)}}93%{{opacity:1;transform:translateX(-4px)}}94%,100%{{opacity:0;transform:none}}}}
+""")
+    band = lambda i, y, h: f'<clipPath id="band{i}"><rect x="{cx - R - 20}" y="{y}" width="{2 * R + 40}" height="{h}"/></clipPath>'
+    s.defs.append(f"""
+<pattern id="crt" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1.6" fill="#000" fill-opacity=".38"/></pattern>
+<filter id="solid"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>
+<filter id="chM" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 1 0 0 0 0 .15 0 0 0 0 .9 0 0 0 0 0 0 1 0"/></filter>
+<filter id="chC" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 1.1 0 0 0 0 0 0 1 0"/></filter>
+<mask id="meMask"><use xlink:href="#me" filter="url(#solid)"/></mask>
+{band(1, cy - 104, 14)}{band(2, cy - 40, 10)}{band(3, cy, 16)}
+""")
+    behind = f'<g clip-path="url(#discClip)" opacity=".6">{"".join(cols)}</g>'
+    over = (f'<rect x="{cx - R}" y="0" width="{2 * R}" height="{cy + R}" fill="url(#crt)" mask="url(#meMask)"/>'
+            '<g clip-path="url(#band1)"><use class="gA" xlink:href="#me" filter="url(#chM)"/></g>'
+            '<g clip-path="url(#band2)"><use class="gB" xlink:href="#me" filter="url(#chC)"/></g>'
+            '<g clip-path="url(#band3)"><use class="gC" xlink:href="#me"/></g>')
+    return behind, over
+
+
 def build_hero() -> None:
     W, H = 1200, 500
     s = Svg(W, H, "Simon Wachira — Mobile App Developer, Software Developer and Full-Stack Developer "
@@ -345,6 +408,12 @@ def build_hero() -> None:
     ix, iy = cx - (SRC_CX - CROP[0]) * k, cy - (SRC_CY - CROP[1]) * k
     iw, ih = (CROP[2] - CROP[0]) * k, (CROP[3] - CROP[1]) * k
     uri = portrait_data_uri()
+    hacker = PORTRAIT_STYLE == "hacker"
+    glow = PHOSPHOR if hacker else BLUE  # the portrait's own glow and scan sweep follow its style
+    sweep = PHOSPHOR if hacker else CYAN
+    disc = ("#0B3A20", "#05170D", "#020A06") if hacker else ("#2447A8", "#14286A", "#0B1433")
+    behind, over = hacker_layers(s, cx, cy, R) if hacker else ("", "")
+    warm = f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#warm)"/>' if PORTRAIT_STYLE == "colour" else ""
 
     s.css.append(f"""
 .float{{animation:float 7s ease-in-out infinite}}
@@ -373,10 +442,10 @@ def build_hero() -> None:
 <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0C1224"/><stop offset="1" stop-color="{INK}"/></linearGradient>
 <radialGradient id="halo"><stop offset="0" stop-color="{BLUE}" stop-opacity=".55"/><stop offset=".55" stop-color="{BLUE}" stop-opacity=".12"/><stop offset="1" stop-color="{BLUE}" stop-opacity="0"/></radialGradient>
 <radialGradient id="haze"><stop offset="0" stop-color="{VIOLET}" stop-opacity=".28"/><stop offset="1" stop-color="{VIOLET}" stop-opacity="0"/></radialGradient>
-<radialGradient id="disc" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="#2447A8"/><stop offset=".55" stop-color="#14286A"/><stop offset="1" stop-color="#0B1433"/></radialGradient>
+<radialGradient id="disc" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="{disc[0]}"/><stop offset=".55" stop-color="{disc[1]}"/><stop offset="1" stop-color="{disc[2]}"/></radialGradient>
 <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{CYAN}"/><stop offset=".5" stop-color="{BLUE}"/><stop offset="1" stop-color="{VIOLET}"/></linearGradient>
 <linearGradient id="name" x1="72" y1="0" x2="560" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{BLUE}"/><stop offset=".55" stop-color="#7DB6FF"/><stop offset="1" stop-color="{VIOLET}"/></linearGradient>
-<linearGradient id="scanG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{CYAN}" stop-opacity="0"/><stop offset=".8" stop-color="{CYAN}" stop-opacity=".1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".28"/></linearGradient>
+<linearGradient id="scanG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{sweep}" stop-opacity="0"/><stop offset=".8" stop-color="{sweep}" stop-opacity=".1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".28"/></linearGradient>
 <radialGradient id="warm" cx=".5" cy=".95" r=".7"><stop offset="0" stop-color="#F97316" stop-opacity=".32"/><stop offset="1" stop-color="#F97316" stop-opacity="0"/></radialGradient>
 <linearGradient id="arcG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{CYAN}" stop-opacity="0"/><stop offset="1" stop-color="{CYAN}"/></linearGradient>
 <linearGradient id="sheenG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
@@ -387,7 +456,7 @@ def build_hero() -> None:
 <clipPath id="card"><rect width="{W}" height="{H}" rx="28"/></clipPath>
 <clipPath id="discClip"><circle cx="{cx}" cy="{cy}" r="{R}"/></clipPath>
 <clipPath id="pop"><circle cx="{cx}" cy="{cy}" r="{R}"/><rect x="{cx - R}" y="0" width="{2 * R}" height="{cy}"/></clipPath>
-<filter id="rim" x="-20%" y="-20%" width="140%" height="140%"><feFlood flood-color="{BLUE}"/><feComposite in2="SourceAlpha" operator="in"/><feGaussianBlur stdDeviation="10"/></filter>
+<filter id="rim" x="-20%" y="-20%" width="140%" height="140%"><feFlood flood-color="{glow}"/><feComposite in2="SourceAlpha" operator="in"/><feGaussianBlur stdDeviation="10"/></filter>
 <image id="me" x="{n(ix)}" y="{n(iy)}" width="{n(iw)}" height="{n(ih)}" xlink:href="{uri}"/>
 """)
     nameW = measure("Wachira", "d", 700, 112)
@@ -417,14 +486,15 @@ def build_hero() -> None:
         # avatar
         '<g class="float">',
         f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#disc)"/>',
-        f'<g clip-path="url(#discClip)"><rect x="{cx - R}" y="{cy - R}" width="{2 * R}" height="{2 * R}" fill="url(#lines)"/>'
-        f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#warm)"/></g>',
+        f'<g clip-path="url(#discClip)"><rect x="{cx - R}" y="{cy - R}" width="{2 * R}" height="{2 * R}" fill="url(#lines)"/>{warm}</g>',
+        behind,
         f'<circle cx="{cx}" cy="{cy}" r="{R}" stroke="url(#ring)" stroke-width="2"/>',
         f'<g class="arc"><circle cx="{cx}" cy="{cy}" r="{R + 7}" stroke="url(#arcG)" stroke-width="3" pathLength="100" '
         f'stroke-dasharray="20 80" stroke-linecap="round"/></g>',
         '<g clip-path="url(#pop)">',
         '<use class="glow" xlink:href="#me" filter="url(#rim)"/>',  # the photo is embedded once and drawn twice
         '<use xlink:href="#me"/>',
+        over,
         "</g>",
         f'<g clip-path="url(#discClip)"><rect class="scan" x="{cx - R}" y="{cy - R - 80}" width="{2 * R}" height="80" fill="url(#scanG)"/></g>',
         "</g>",
