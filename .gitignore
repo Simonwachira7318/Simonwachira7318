@@ -1,0 +1,3 @@
+# downloaded fonts and icons used by tools/build_assets.py
+tools/.cache/
+__pycache__/
