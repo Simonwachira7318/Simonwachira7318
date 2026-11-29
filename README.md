@@ -6,7 +6,7 @@
 
 <div align="center">
 
-<p><img src="assets/hero.svg" width="100%" alt="Simon Wachira — Mobile App Developer, Software Developer and Full-Stack Developer based in Nairobi, Kenya, shown as an animated duotone portrait"></p>
+<p><img src="assets/hero.svg" width="100%" alt="Simon Wachira — Mobile App Developer, Software Developer and Full-Stack Developer based in Nairobi, Kenya, with an animated portrait ringed by orbiting technology badges"></p>
 
 <p><img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=22&duration=2600&pause=900&color=3D8BFF&center=true&vCenter=true&width=620&height=44&lines=Mobile+App+Developer;Software+Engineer;Full-Stack+Developer;UI%2FUX+Enthusiast;Building+Digital+Experiences;Turning+Ideas+Into+Software" width="620" alt="Mobile App Developer · Software Engineer · Full-Stack Developer · UI/UX Enthusiast · Building Digital Experiences · Turning Ideas Into Software"></p>
 

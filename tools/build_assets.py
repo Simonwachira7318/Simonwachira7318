@@ -34,7 +34,7 @@ from PIL import Image, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
 CACHE = ROOT / "tools" / ".cache"
-PORTRAIT_SRC = ROOT / "mypngprofile-removebg-preview.png"
+PORTRAIT_SRC = ROOT / "tools" / "profile.png"  # background-removed portrait (same photo as itswachira.netlify.app)
 
 GH = "Simonwachira7318"
 
@@ -112,7 +112,7 @@ def font_face(fam: str, wt: int, chars: str) -> str:
     opts.flavor = "woff"
     opts.layout_features = ["kern"]
     opts.hinting = False
-    font = TTFont(io.BytesIO(font_bytes(fam, wt)))
+    font = TTFont(io.BytesIO(font_bytes(fam, wt)), recalcTimestamp=False)  # same input → byte-identical SVGs
     sub = subset.Subsetter(opts)
     sub.populate(text=chars + " ")
     sub.subset(font)
@@ -284,46 +284,63 @@ GLOBE = ('<g fill="none" stroke="{c}" stroke-width="1.7"><circle cx="12" cy="12"
 
 
 # ── portrait ─────────────────────────────────────────────────────────────────
-# Circle (in source-image pixels) that frames the torso; the head pops out above it.
-SRC_CX, SRC_CY, SRC_R = 262, 282, 198
-CROP = (50, 0, 474, 486)
+# Circle (in source-image pixels) that frames the shoulders; the head pops out above it.
+SRC_CX, SRC_CY, SRC_R = 296, 372, 226
+CROP = (60, 60, 532, 600)
 
 
 def portrait_data_uri() -> str:
+    """Full-colour portrait with a cinematic grade: cool shadows, warm subject, blue rim light."""
     im = Image.open(PORTRAIT_SRC).convert("RGBA")
     a = np.asarray(im).astype(np.float32)
-    alpha = a[..., 3]
-    luma = a[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32)
 
-    # Local contrast so the face keeps its detail after toning.
-    L = Image.fromarray(luma.clip(0, 255).astype(np.uint8)).filter(ImageFilter.UnsharpMask(2, 70, 2))
-    luma = 255 * (np.asarray(L, np.float32) / 255) ** 0.82  # lift deep shadows
+    # Pull the cut-out edge in by a pixel and soften it, so no background halo survives on dark.
+    A = Image.fromarray(a[..., 3].astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+    alpha = np.asarray(A, np.float32)
 
-    # Gradient map: violet-navy shadows → electric blue mids → ice highlights.
-    stops = [(0, "#0B0B2A"), (40, "#141F5C"), (100, "#2350D8"), (160, "#4A9BFF"), (212, "#A8E2FF"), (255, "#F5FCFF")]
-    xs = [s for s, _ in stops]
-    cols = np.array([rgb(c) for _, c in stops], np.float32)
-    out = np.stack([np.interp(luma, xs, cols[:, i]) for i in range(3)], -1)
+    sharp = Image.fromarray(a[..., :3].astype(np.uint8)).filter(ImageFilter.UnsharpMask(1.6, 55, 2))
+    c = np.asarray(sharp, np.float32) / 255
+    c = (0.5 + (c - 0.5) * 1.1).clip(0, 1)                      # a touch more contrast
+    luma = (c @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
+    c = (luma + (c - luma) * 1.08).clip(0, 1)                    # and saturation
+    shade = (1 - luma) ** 2.2 * 0.32                             # cool, blue-violet shadows
+    c = c * (1 - shade) + np.array([0.07, 0.11, 0.30], np.float32) * shade
 
-    # Cyan rim light hugging the silhouette.
-    A = Image.fromarray(alpha.astype(np.uint8))
-    edge = np.asarray(A, np.float32) - np.asarray(A.filter(ImageFilter.MinFilter(9)), np.float32)
-    edge = np.asarray(Image.fromarray(edge.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), np.float32) / 255
-    k = (edge * 0.8)[..., None]
-    out = out * (1 - k) + np.array(rgb("#67E8F9"), np.float32) * k
+    # Electric-blue rim light from the scene behind, screened onto the silhouette edge.
+    edge = alpha - np.asarray(A.filter(ImageFilter.MinFilter(13)), np.float32)
+    edge = np.asarray(Image.fromarray(edge.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(4)), np.float32) / 255
+    rim = np.array(rgb("#5CB8FF"), np.float32) / 255
+    k = (edge * 0.7)[..., None]
+    c = 1 - (1 - c) * (1 - rim * k)
 
-    img = Image.fromarray(np.dstack([out, alpha]).clip(0, 255).astype(np.uint8), "RGBA").crop(CROP)
+    img = Image.fromarray(np.dstack([c * 255, alpha]).clip(0, 255).astype(np.uint8), "RGBA").crop(CROP)
     buf = io.BytesIO()
-    img.save(buf, "WEBP", quality=86, alpha_quality=92, method=6)
+    img.save(buf, "WEBP", quality=82, alpha_quality=90, method=6)
     return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 # ── hero ─────────────────────────────────────────────────────────────────────
+ORBIT = ["react", "flutter", "node", "typescript", "python", "figma"]  # badges circling the portrait
+
+
+def orbit_badges(cx: float, cy: float, r: float) -> list[str]:
+    """Icon badges spaced round a circle. The parent group spins; each badge counter-spins to stay upright."""
+    out = []
+    for i, key in enumerate(ORBIT):
+        a = math.radians(-60 + i * 360 / len(ORBIT))  # start off the top so none sits behind the head at t=0
+        bx, by = cx + r * math.cos(a), cy + r * math.sin(a)
+        out.append(f'<g class="upright" style="transform-origin:{bx:.1f}px {by:.1f}px">'
+                   f'<circle cx="{n(bx)}" cy="{n(by)}" r="19" fill="{CARD}" stroke="{LINE_HI}" stroke-width="1.5"/>'
+                   f'{icon(key, bx - 10, by - 10, 20, CARD)}</g>')
+    return out
+
+
 def build_hero() -> None:
-    W, H = 1200, 480
+    W, H = 1200, 500
     s = Svg(W, H, "Simon Wachira — Mobile App Developer, Software Developer and Full-Stack Developer "
-                  "based in Nairobi, Kenya. Animated duotone portrait.")
-    cx, cy, R = 935, 272, 172
+                  "based in Nairobi, Kenya. Animated portrait ringed by orbiting technology badges.")
+    cx, cy, R = 935, 268, 168
+    RO = R + 42  # orbit radius for the badges
     k = R / SRC_R
     ix, iy = cx - (SRC_CX - CROP[0]) * k, cy - (SRC_CY - CROP[1]) * k
     iw, ih = (CROP[2] - CROP[0]) * k, (CROP[3] - CROP[1]) * k
@@ -343,8 +360,9 @@ def build_hero() -> None:
 @keyframes blink{{50%{{opacity:0}}}}
 .pulse{{transform-origin:84px 438px;animation:pulse 2.4s ease-out infinite}}
 @keyframes pulse{{0%{{transform:scale(1);opacity:.7}}100%{{transform:scale(3.2);opacity:0}}}}
-.chip1{{animation:float 6s ease-in-out -1s infinite}}
-.chip2{{animation:float 8s ease-in-out -3s infinite}}
+.orbit{{transform-origin:{cx}px {cy}px;animation:spin 64s linear infinite}}
+.upright{{animation:spin 64s linear infinite reverse}}
+.arc{{transform-origin:{cx}px {cy}px;animation:spin 9s linear infinite}}
 .rise{{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}}
 .r2{{animation-delay:.12s}}.r3{{animation-delay:.24s}}.r4{{animation-delay:.36s}}
 @keyframes rise{{from{{opacity:0;transform:translateY(14px)}}}}
@@ -358,7 +376,9 @@ def build_hero() -> None:
 <radialGradient id="disc" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="#2447A8"/><stop offset=".55" stop-color="#14286A"/><stop offset="1" stop-color="#0B1433"/></radialGradient>
 <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{CYAN}"/><stop offset=".5" stop-color="{BLUE}"/><stop offset="1" stop-color="{VIOLET}"/></linearGradient>
 <linearGradient id="name" x1="72" y1="0" x2="560" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{BLUE}"/><stop offset=".55" stop-color="#7DB6FF"/><stop offset="1" stop-color="{VIOLET}"/></linearGradient>
-<linearGradient id="scanG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{CYAN}" stop-opacity="0"/><stop offset=".8" stop-color="{CYAN}" stop-opacity=".28"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".55"/></linearGradient>
+<linearGradient id="scanG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{CYAN}" stop-opacity="0"/><stop offset=".8" stop-color="{CYAN}" stop-opacity=".1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".28"/></linearGradient>
+<radialGradient id="warm" cx=".5" cy=".95" r=".7"><stop offset="0" stop-color="#F97316" stop-opacity=".32"/><stop offset="1" stop-color="#F97316" stop-opacity="0"/></radialGradient>
+<linearGradient id="arcG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{CYAN}" stop-opacity="0"/><stop offset="1" stop-color="{CYAN}"/></linearGradient>
 <linearGradient id="sheenG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#FFFFFF" stroke-opacity=".045"/></pattern>
 <pattern id="lines" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1.2" fill="#FFFFFF" fill-opacity=".05"/></pattern>
@@ -368,7 +388,7 @@ def build_hero() -> None:
 <clipPath id="discClip"><circle cx="{cx}" cy="{cy}" r="{R}"/></clipPath>
 <clipPath id="pop"><circle cx="{cx}" cy="{cy}" r="{R}"/><rect x="{cx - R}" y="0" width="{2 * R}" height="{cy}"/></clipPath>
 <filter id="rim" x="-20%" y="-20%" width="140%" height="140%"><feFlood flood-color="{BLUE}"/><feComposite in2="SourceAlpha" operator="in"/><feGaussianBlur stdDeviation="10"/></filter>
-<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+<image id="me" x="{n(ix)}" y="{n(iy)}" width="{n(iw)}" height="{n(ih)}" xlink:href="{uri}"/>
 """)
     nameW = measure("Wachira", "d", 700, 112)
     s.add(
@@ -390,28 +410,24 @@ def build_hero() -> None:
         f'<circle cx="84" cy="438" r="4.5" fill="{CYAN}"/><circle class="pulse" cx="84" cy="438" r="4.5" fill="{CYAN}"/>'
         f'{s.text(98, 443, "Nairobi, Kenya", "m", 400, 14, DIM)}'
         f'{s.text(232, 443, "/  BSc Software Engineering", "m", 400, 14, DIM)}</g>',
-        # orbit rings (behind avatar)
-        f'<g class="spin"><circle cx="{cx}" cy="{cy}" r="{R + 26}" stroke="url(#ring)" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="2 9" stroke-linecap="round"/></g>',
-        f'<g class="spin-r"><circle cx="{cx}" cy="{cy}" r="{R + 44}" stroke="{VIOLET}" stroke-opacity=".28"/>'
-        f'<circle cx="{cx}" cy="{cy - R - 44}" r="9" fill="{CYAN}" opacity=".35" filter="url(#soft)"/>'
-        f'<circle cx="{cx}" cy="{cy - R - 44}" r="4" fill="{CYAN}"/>'
-        f'<circle cx="{cx}" cy="{cy + R + 44}" r="3" fill="{VIOLET}"/></g>',
+        # rings and orbiting badges, drawn behind the avatar so they pass behind the head
+        f'<g class="spin"><circle cx="{cx}" cy="{cy}" r="{R + 20}" stroke="url(#ring)" stroke-opacity=".5" stroke-width="1.5" stroke-dasharray="2 9" stroke-linecap="round"/></g>',
+        f'<circle cx="{cx}" cy="{cy}" r="{RO}" stroke="{VIOLET}" stroke-opacity=".22"/>',
+        f'<g class="orbit">{"".join(orbit_badges(cx, cy, RO))}</g>',
         # avatar
         '<g class="float">',
         f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#disc)"/>',
-        f'<g clip-path="url(#discClip)"><rect x="{cx - R}" y="{cy - R}" width="{2 * R}" height="{2 * R}" fill="url(#lines)"/></g>',
+        f'<g clip-path="url(#discClip)"><rect x="{cx - R}" y="{cy - R}" width="{2 * R}" height="{2 * R}" fill="url(#lines)"/>'
+        f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#warm)"/></g>',
         f'<circle cx="{cx}" cy="{cy}" r="{R}" stroke="url(#ring)" stroke-width="2"/>',
+        f'<g class="arc"><circle cx="{cx}" cy="{cy}" r="{R + 7}" stroke="url(#arcG)" stroke-width="3" pathLength="100" '
+        f'stroke-dasharray="20 80" stroke-linecap="round"/></g>',
         '<g clip-path="url(#pop)">',
-        f'<image class="glow" x="{n(ix)}" y="{n(iy)}" width="{n(iw)}" height="{n(ih)}" xlink:href="{uri}" filter="url(#rim)"/>',
-        f'<image x="{n(ix)}" y="{n(iy)}" width="{n(iw)}" height="{n(ih)}" xlink:href="{uri}"/>',
+        '<use class="glow" xlink:href="#me" filter="url(#rim)"/>',  # the photo is embedded once and drawn twice
+        '<use xlink:href="#me"/>',
         "</g>",
         f'<g clip-path="url(#discClip)"><rect class="scan" x="{cx - R}" y="{cy - R - 80}" width="{2 * R}" height="80" fill="url(#scanG)"/></g>',
         "</g>",
-        # floating code chips
-        f'<g class="chip1"><rect x="716" y="96" width="64" height="34" rx="10" fill="{CARD}" stroke="{LINE_HI}"/>'
-        f'{s.text(748, 119, "</>", "m", 600, 15, CYAN, "middle")}</g>',
-        f'<g class="chip2"><rect x="1078" y="396" width="64" height="34" rx="10" fill="{CARD}" stroke="{LINE_HI}"/>'
-        f'{s.text(1110, 419, "{ }", "m", 600, 15, VIOLET, "middle")}</g>',
         "</g>",
         f'<rect x=".75" y=".75" width="{W - 1.5}" height="{H - 1.5}" rx="27.5" stroke="{LINE}" stroke-width="1.5"/>',
     )

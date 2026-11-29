@@ -1,77 +1,76 @@
 #!/usr/bin/env python3
+"""Keep the README's years-of-experience counter in step with the calendar.
+
+Counts whole years since CAREER_START and writes them (as "N+") between the
+<!-- YEARS_EXPERIENCE_START --> and <!-- YEARS_EXPERIENCE_END --> markers in
+README.md.
+
+    python .github/scripts/update_years.py                         # uses CAREER_START below
+    CAREER_START=2020-09-01 python .github/scripts/update_years.py # one-off override
+
+Run locally it only edits README.md. Inside GitHub Actions (GITHUB_ACTIONS=true)
+it also commits and pushes that one file as github-actions[bot], without
+changing the repository's git config.
+"""
+from __future__ import annotations
+
 import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date
 from pathlib import Path
 
-import requests
+# The day you started building software professionally. Change this to your own date.
+CAREER_START = "2021-01-01"
 
-USERNAME = os.environ.get("USERNAME", "Simonwachira7318")
-README_PATH = Path("README.md")
-TOKEN = os.environ.get("GITHUB_TOKEN")
-
-if not TOKEN:
-    print("GITHUB_TOKEN is missing. Cannot update README.")
-    sys.exit(1)
-
-headers = {
-    "Authorization": f"token {TOKEN}",
-    "Accept": "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-}
-
-response = requests.get(f"https://api.github.com/users/{USERNAME}", headers=headers, timeout=20)
-response.raise_for_status()
-account = response.json()
-created_at = account.get("created_at")
-if not created_at:
-    print("GitHub account created_at not found.")
-    sys.exit(1)
-
-created_dt = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
-now = datetime.now(timezone.utc)
-years = int((now - created_dt).days / 365.25)
-updated_value = f"{years}+"
-
-readme = README_PATH.read_text(encoding="utf-8")
-pattern = re.compile(
-    r"<!--\s*YEARS_EXPERIENCE_START\s*-->\s*\d+\+?\s*<!--\s*YEARS_EXPERIENCE_END\s*-->",
+README_PATH = Path(__file__).resolve().parents[2] / "README.md"
+MARKER = re.compile(
+    r"(<!--\s*YEARS_EXPERIENCE_START\s*-->)\s*\d+\+?\s*(<!--\s*YEARS_EXPERIENCE_END\s*-->)",
     re.IGNORECASE,
 )
-new_readme, count = pattern.subn(
-    f"<!-- YEARS_EXPERIENCE_START -->{updated_value}<!-- YEARS_EXPERIENCE_END -->",
-    readme,
-    count=1,
-)
+BOT = ["-c", "user.name=github-actions[bot]",
+       "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
 
-if count == 0:
-    fallback = re.compile(r"(<h4>)(\d+\+?)(</h4>)", re.IGNORECASE)
-    new_readme, count = fallback.subn(r"\1" + updated_value + r"\3", readme, count=1)
+
+def full_years(start: date, today: date) -> int:
+    """Completed years between two dates (birthday-style, not days / 365)."""
+    return today.year - start.year - ((today.month, today.day) < (start.month, start.day))
+
+
+def main() -> int:
+    raw = os.environ.get("CAREER_START") or CAREER_START
+    try:
+        start = date.fromisoformat(raw)
+    except ValueError:
+        print(f"CAREER_START must be a date like 2021-01-01, got {raw!r}.")
+        return 1
+    today = date.today()
+    if start > today:
+        print(f"CAREER_START {start} is in the future.")
+        return 1
+
+    value = f"{full_years(start, today)}+"
+    readme = README_PATH.read_bytes().decode("utf-8")  # bytes keep the file's line endings intact
+    updated, count = MARKER.subn(rf"\g<1>{value}\g<2>", readme, count=1)
     if count == 0:
-        print("No experience counter found in README. Exiting without changes.")
-        sys.exit(0)
+        print("No YEARS_EXPERIENCE_START/END markers in README.md; nothing changed.")
+        return 1
+    if updated == readme:
+        print(f"README already shows {value} (counting from {start}).")
+        return 0
 
-if new_readme == readme:
-    print("README already contains the correct years value.")
-    sys.exit(0)
+    README_PATH.write_bytes(updated.encode("utf-8"))
+    print(f"README updated to {value} (counting from {start}).")
 
-README_PATH.write_text(new_readme, encoding="utf-8")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        message = f"chore: update years of experience to {value}"
+        subprocess.run(["git", *BOT, "commit", "-m", message, "--", "README.md"], check=True,
+                       cwd=README_PATH.parent)
+        subprocess.run(["git", "push"], check=True, cwd=README_PATH.parent)
+        print("Committed and pushed.")
+    return 0
 
-subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
-subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
-subprocess.run(["git", "add", str(README_PATH)], check=True)
-result = subprocess.run([
-    "git",
-    "commit",
-    "-m",
-    f"chore: update years of experience to {updated_value}",
-], capture_output=True, text=True)
 
-if result.returncode == 0:
-    subprocess.run(["git", "push"], check=True)
-    print(f"README updated to {updated_value} and pushed.")
-else:
-    print("No changes to commit or commit failed:")
-    print(result.stderr.strip() or result.stdout.strip())
+if __name__ == "__main__":
+    sys.exit(main())
